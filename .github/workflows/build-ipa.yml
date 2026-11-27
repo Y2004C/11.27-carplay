@@ -1,0 +1,53 @@
+name: Build CarWithin 450NK IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - name: Check out build inputs
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build and package the unsigned iPhone app
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_archive='CarWithin-1.0.5-450NK-reconnect-source.zip'
+          source_sha256='2262338a0087887941d0f1f69a9dd80c414c0a3fa7601d18533a88c8c63d9ef4'
+          printf '%s  %s\n' "$source_sha256" "$source_archive" | shasum -a 256 -c -
+          unzip -q "$source_archive" -d "$RUNNER_TEMP/carwithin-source"
+          cd "$RUNNER_TEMP/carwithin-source/CarWithin-1.0.5-450NK-reconnect"
+
+          xcodebuild -version
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/carwithin-build" \
+            CODE_SIGNING_ALLOWED=NO ARCHS=arm64 build
+
+          app="$RUNNER_TEMP/carwithin-build/Build/Products/Release-iphoneos/TDSCarKit.app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          xcrun lipo -verify_arch arm64 "$app/$executable"
+
+          package_dir="$RUNNER_TEMP/carwithin-package"
+          ipa="$RUNNER_TEMP/CarWithin-1.0.5-450NK-reconnect-unsigned.ipa"
+          mkdir -p "$package_dir/Payload"
+          ditto "$app" "$package_dir/Payload/TDSCarKit.app"
+          (cd "$package_dir" && zip -qry "$ipa" Payload)
+          unzip -tq "$ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: CarWithin-450NK-unsigned-IPA
+          path: ${{ runner.temp }}/CarWithin-1.0.5-450NK-reconnect-unsigned.ipa
+          if-no-files-found: error
