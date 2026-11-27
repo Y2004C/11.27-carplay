@@ -36,8 +36,8 @@ jobs:
 
           app="$RUNNER_TEMP/carwithin-build/Build/Products/Release-iphoneos/TDSCarKit.app"
           executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
-          xcrun lipo -verify_arch arm64 "$app/$executable"
-
+          xcrun lipo "$app/$executable" -verify_arch arm64
+          
           package_dir="$RUNNER_TEMP/carwithin-package"
           ipa="$RUNNER_TEMP/CarWithin-1.0.5-450NK-reconnect-unsigned.ipa"
           mkdir -p "$package_dir/Payload"
